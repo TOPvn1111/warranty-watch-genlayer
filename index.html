@@ -2,9 +2,9 @@
 <title>WarrantyWatch — GenLayer warranty adjudicator</title>
 <style>body{font-family:system-ui,sans-serif;max-width:880px;margin:32px auto;padding:0 18px;background:#0b1020;color:#e8ecff}input,textarea{width:100%;padding:10px;margin:4px 0 12px;border-radius:8px;border:1px solid #445;background:#141a33;color:#fff;box-sizing:border-box}button{background:#6c5cff;color:#fff;border:0;padding:11px 18px;border-radius:9px;cursor:pointer;margin:4px 6px 4px 0}button:disabled{opacity:.5}.card{background:#121830;border:1px solid #2a335e;border-radius:14px;padding:18px;margin:16px 0}pre{white-space:pre-wrap;word-break:break-word;background:#0a0e1e;padding:12px;border-radius:9px}.verdict{font-size:28px;font-weight:800}a{color:#9db4ff}label{font-size:13px;opacity:.85}</style></head>
 <body><h1>🛡️ WarrantyWatch</h1>
-<p>Is this repair <b>actually covered</b>? GenLayer validators fetch the manufacturer's live warranty policy, judge the claim under the Equivalence Principle, and store the verdict on-chain. No single seller or support agent decides.</p>
-<div class="card"><button id="connect">Connect wallet (GenLayer Studionet)</button><span id="account">Not connected — reads work without a wallet once a contract address is set.</span>
-<label>Contract address (auto-filled after deploy; paste an existing one to read it)</label><input id="contract" placeholder="0x…">
+<p>Is this repair <b>actually covered</b>? GenLayer validators fetch the manufacturer's live warranty policy, judge the claim under the Equivalence Principle, and store the verdict on-chain.</p>
+<div class="card"><button id="connect">Connect MetaMask (Portal wallet 0xCDB0…7dF6)</button><span id="account">Not connected. MetaMask only — OKX is ignored.</span>
+<label>Contract address (auto-filled after deploy)</label><input id="contract" placeholder="0x…">
 <button id="deploy">1) Deploy WarrantyWatch contract</button><button id="refresh">Refresh on-chain stats + latest verdict</button>
 <pre id="stats">Stats not loaded yet.</pre></div>
 <div class="card"><h2>2) Check a warranty claim</h2>
@@ -12,58 +12,68 @@
 <label>Product</label><input id="product" value="Apple iPhone 15">
 <label>Purchase date</label><input id="purchase_date" type="date" value="2026-06-15">
 <label>Reported issue</label><textarea id="issue" rows="3">Battery swelling and lifting the display after normal charging, no drops or liquid damage.</textarea>
-<label>Manufacturer warranty policy URL (authoritative, fetched live by validators)</label><input id="policy_url" value="https://www.apple.com/legal/warranty/">
+<label>Manufacturer warranty policy URL</label><input id="policy_url" value="https://www.apple.com/legal/warranty/">
 <label>Optional public proof / listing URL</label><input id="proof_url" placeholder="https://… (optional)">
 <button id="check">Submit claim to GenLayer consensus</button>
 <p id="status" role="status"></p><div class="verdict" id="verdict"></div><pre id="result"></pre></div>
-<p>Source: <a href="https://github.com/TOPvn1111/warranty-watch-genlayer">github.com/TOPvn1111/warranty-watch-genlayer</a> · Contract: <code>warranty_watch.py</code> · Network: GenLayer Studionet (chain 61999, RPC https://studio.genlayer.com/api)</p>
+<p>Source: <a href="https://github.com/TOPvn1111/warranty-watch-genlayer">github.com/TOPvn1111/warranty-watch-genlayer</a> · GenLayer Studionet chain 61999 · RPC https://studio.genlayer.com/api</p>
 <script type="module">
 import { createClient } from "https://esm.sh/genlayer-js@2.2.1";
 import { studionet } from "https://esm.sh/genlayer-js@2.2.1/chains";
-const $=id=>document.getElementById(id); let account=null;
+const $=id=>document.getElementById(id); let account=null, mm=null;
+const announced=[]; window.addEventListener("eip6963:announceProvider",e=>announced.push(e.detail)); window.dispatchEvent(new Event("eip6963:requestProvider"));
+async function getMetaMask(){
+  window.dispatchEvent(new Event("eip6963:requestProvider")); await new Promise(r=>setTimeout(r,400));
+  const d=announced.find(x=>x.info&&x.info.rdns==="io.metamask")||announced.find(x=>x.info&&/metamask/i.test(x.info.name||""));
+  if(d)return d.provider;
+  const eth=window.ethereum;
+  if(eth&&eth.providers){const p=eth.providers.find(p=>p.isMetaMask&&!p.isOkxWallet&&!p.isOKExWallet); if(p)return p;}
+  if(eth&&eth.isMetaMask&&!eth.isOkxWallet&&!eth.isOKExWallet)return eth;
+  throw new Error("MetaMask provider not found (OKX ignored). Enable MetaMask / set it as default wallet, then reload.");
+}
 const readClient=()=>createClient({chain:studionet});
-const writeClient=()=>createClient({chain:studionet,account,provider:window.ethereum});
+const writeClient=()=>createClient({chain:studionet,account,provider:mm});
 const addr=()=>($("contract").value||localStorage.getItem("ww_contract")||"").trim();
 if(addr())$("contract").value=addr();
 function show(o){$("result").textContent=typeof o==="string"?o:JSON.stringify(o,(k,v)=>typeof v==="bigint"?v.toString():v,2)}
 async function ensureWallet(){
-  if(!window.ethereum)throw new Error("No wallet found. Install MetaMask, then reconnect.");
-  const accs=await window.ethereum.request({method:"eth_requestAccounts"}); account=accs[0];
-  try{await window.ethereum.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xF22F"}]})}
-  catch(e){await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:"0xF22F",chainName:"GenLayer Studionet",nativeCurrency:{name:"GEN",symbol:"GEN",decimals:18},rpcUrls:["https://studio.genlayer.com/api"]}]})}
-  $("account").textContent="Connected: "+account; return account;
+  mm=await getMetaMask();
+  const accs=await mm.request({method:"eth_requestAccounts"}); account=accs[0];
+  try{await mm.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xF22F"}]})}
+  catch(e){await mm.request({method:"wallet_addEthereumChain",params:[{chainId:"0xF22F",chainName:"GenLayer Studionet",nativeCurrency:{name:"GEN",symbol:"GEN",decimals:18},rpcUrls:["https://studio.genlayer.com/api"]}]})}
+  const ok=account.toLowerCase().startsWith("0xcdb0")&&account.toLowerCase().endsWith("7df6");
+  $("account").textContent="MetaMask connected: "+account+(ok?" ✓ Portal wallet":" ⚠ not 0xCDB0…7dF6 — switch account in MetaMask");
+  if(!ok)throw new Error("Wrong MetaMask account "+account+". Select 0xCDB0…7dF6 in MetaMask, then retry.");
+  return account;
 }
 $("connect").onclick=async()=>{try{await ensureWallet()}catch(e){show("Connect failed: "+e.message)}};
 $("deploy").onclick=async()=>{try{
-  await ensureWallet(); $("status").textContent="Fetching contract source from GitHub…";
+  await ensureWallet(); $("status").textContent="Fetching contract source…";
   const code=await (await fetch("https://raw.githubusercontent.com/TOPvn1111/warranty-watch-genlayer/main/warranty_watch.py")).text();
   if(!code.includes("class WarrantyWatch"))throw new Error("Contract source did not load");
-  $("status").textContent="Waiting for wallet signature to deploy…";
+  $("status").textContent="Waiting for MetaMask signature to deploy…";
   const hash=await writeClient().deployContract({code,args:[]});
-  $("status").textContent="Deploy tx submitted: "+hash+" — waiting for ACCEPTED…";
+  $("status").textContent="Deploy tx: "+hash+" — waiting ACCEPTED…";
   const receipt=await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:90,interval:4000});
   const found=JSON.stringify(receipt,(k,v)=>typeof v==="bigint"?v.toString():v).match(/0x[a-fA-F0-9]{40}/g)||[];
   const deployed=(receipt.data&&receipt.data.contract_address)||found.find(a=>a.toLowerCase()!==account.toLowerCase())||"";
   if(deployed){$("contract").value=deployed;localStorage.setItem("ww_contract",deployed)}
-  $("status").textContent="Deployed. Contract: "+(deployed||"see receipt below")+" · Tx: "+hash; show(receipt); await refresh();
+  $("status").textContent="Deployed. Contract: "+(deployed||"see receipt")+" · Tx: "+hash; show(receipt); await refresh();
 }catch(e){$("status").textContent="Deploy failed: "+e.message;show(String(e.stack||e))}};
 async function refresh(){try{
   if(!addr()){$("stats").textContent="No contract address yet — deploy step 1 or paste an address.";return}
   const c=readClient();
-  const stats=await c.readContract({address:addr(),functionName:"get_stats",args:[]});
-  const latest=await c.readContract({address:addr(),functionName:"get_latest",args:[]});
-  $("stats").textContent="get_stats: "+stats+"\nget_latest: "+latest;
+  $("stats").textContent="get_stats: "+await c.readContract({address:addr(),functionName:"get_stats",args:[]})+"\nget_latest: "+await c.readContract({address:addr(),functionName:"get_latest",args:[]});
 }catch(e){$("stats").textContent="Read failed: "+e.message}}
 $("refresh").onclick=refresh; refresh();
 $("check").onclick=async()=>{try{
   if(!addr())throw new Error("Deploy first or paste a contract address");
   await ensureWallet();
   const args=[$("claim_id").value.trim(),$("product").value.trim(),$("purchase_date").value,$("issue").value.trim(),$("policy_url").value.trim(),$("proof_url").value.trim()];
-  if(args[4].indexOf("https://")!==0)throw new Error("Policy URL must start with https://");
-  $("check").disabled=true; $("status").textContent="Waiting for wallet signature…";
+  $("check").disabled=true; $("status").textContent="Waiting for MetaMask signature…";
   const hash=await writeClient().writeContract({address:addr(),functionName:"check_claim",args,value:0n});
-  $("status").textContent="Tx submitted: "+hash+" — validators fetching policy + judging (PENDING → ACCEPTED)…";
-  const receipt=await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:120,interval:5000});
+  $("status").textContent="Tx: "+hash+" — validators fetching policy + judging…";
+  await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:120,interval:5000});
   $("status").textContent="ACCEPTED · Tx: "+hash;
   const rec=await readClient().readContract({address:addr(),functionName:"get_claim",args:[args[0]]});
   try{const r=JSON.parse(rec);$("verdict").textContent=r.verdict+" ("+r.confidence+"% confidence)"}catch(e){}
