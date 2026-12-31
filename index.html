@@ -3,7 +3,7 @@
 <style>body{font-family:system-ui,sans-serif;max-width:880px;margin:32px auto;padding:0 18px;background:#0b1020;color:#e8ecff}input,textarea{width:100%;padding:10px;margin:4px 0 12px;border-radius:8px;border:1px solid #445;background:#141a33;color:#fff;box-sizing:border-box}button{background:#6c5cff;color:#fff;border:0;padding:11px 18px;border-radius:9px;cursor:pointer;margin:4px 6px 4px 0}button:disabled{opacity:.5}.card{background:#121830;border:1px solid #2a335e;border-radius:14px;padding:18px;margin:16px 0}pre{white-space:pre-wrap;word-break:break-word;background:#0a0e1e;padding:12px;border-radius:9px}.verdict{font-size:28px;font-weight:800}a{color:#9db4ff}label{font-size:13px;opacity:.85}</style></head>
 <body><h1>🛡️ WarrantyWatch</h1>
 <p>Is this repair <b>actually covered</b>? GenLayer validators fetch the manufacturer's live warranty policy, judge the claim under the Equivalence Principle, and store the verdict on-chain.</p>
-<div class="card"><button id="connect">Connect OKX (test wallet 0x9cce…55f2)</button><span id="account">Not connected. OKX only (com.okex.wallet).</span>
+<div class="card"><button id="connect">Connect OKX (test wallet 0x9cce…55f2)</button><span id="account">Not connected. OKX only (com.okex.wallet). Select GenLayer Studionet in OKX first.</span>
 <label>Contract address (auto-filled after deploy)</label><input id="contract" placeholder="0x…">
 <button id="deploy">1) Deploy WarrantyWatch contract</button><button id="refresh">Refresh on-chain stats + latest verdict</button>
 <pre id="stats">Stats not loaded yet.</pre></div>
@@ -40,10 +40,13 @@ function show(o){$("result").textContent=typeof o==="string"?o:JSON.stringify(o,
 async function ensureWallet(){
   wallet=await getOKX();
   const accs=await wallet.request({method:"eth_requestAccounts"}); account=accs[0];
-  try{await wallet.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xF22F"}]})}
-  catch(e){await wallet.request({method:"wallet_addEthereumChain",params:[{chainId:"0xF22F",chainName:"GenLayer Studionet",nativeCurrency:{name:"GEN",symbol:"GEN",decimals:18},rpcUrls:["https://studio.genlayer.com/api"]}]})}
+  const chainId=await wallet.request({method:"eth_chainId"});
+  if(String(chainId).toLowerCase()!=="0xf22f"){
+    try{await wallet.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xF22F"}]})}
+    catch(e){throw new Error("Switch to GenLayer Studionet (chain 61999) manually in OKX, then retry. This demo never adds a network. ("+e.message+")")}
+  }
   const ok=account.toLowerCase().startsWith("0x9cce")&&account.toLowerCase().endsWith("55f2");
-  $("account").textContent="OKX connected: "+account+(ok?" ✓ test wallet":" ⚠ not 0x9cce…55f2 — switch account in OKX");
+  $("account").textContent="OKX connected: "+account+(ok?" ✓ test wallet, GenLayer Studionet":" ⚠ not 0x9cce…55f2 — switch account in OKX");
   if(!ok)throw new Error("Wrong OKX account "+account+". Select 0x9cce…55f2 in OKX, then retry.");
   return account;
 }
