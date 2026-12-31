@@ -1,86 +1,69 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>WarrantyWatch — GenLayer warranty adjudicator</title>
-<style>body{font-family:system-ui,sans-serif;max-width:880px;margin:32px auto;padding:0 18px;background:#0b1020;color:#e8ecff}input,textarea{width:100%;padding:10px;margin:4px 0 12px;border-radius:8px;border:1px solid #445;background:#141a33;color:#fff;box-sizing:border-box}button{background:#6c5cff;color:#fff;border:0;padding:11px 18px;border-radius:9px;cursor:pointer;margin:4px 6px 4px 0}button:disabled{opacity:.5}.card{background:#121830;border:1px solid #2a335e;border-radius:14px;padding:18px;margin:16px 0}pre{white-space:pre-wrap;word-break:break-word;background:#0a0e1e;padding:12px;border-radius:9px}.verdict{font-size:28px;font-weight:800}a{color:#9db4ff}label{font-size:13px;opacity:.85}</style></head>
-<body><h1>🛡️ WarrantyWatch</h1>
-<p>Is this repair <b>actually covered</b>? GenLayer validators fetch the manufacturer's live warranty policy, judge the claim under the Equivalence Principle, and store the verdict on-chain.</p>
-<div class="card"><button id="connect">Connect OKX (test wallet 0x9cce…55f2)</button><span id="account">Not connected. OKX only (com.okex.wallet). Select GenLayer Studionet in OKX first.</span>
-<label>Contract address (auto-filled after deploy)</label><input id="contract" placeholder="0x…">
-<button id="deploy">1) Deploy WarrantyWatch contract</button><button id="refresh">Refresh on-chain stats + latest verdict</button>
-<pre id="stats">Stats not loaded yet.</pre></div>
+<style>body{font-family:system-ui,sans-serif;max-width:880px;margin:32px auto;padding:0 18px;background:#0b1020;color:#e8ecff}input,textarea{width:100%;padding:10px;margin:4px 0 12px;border-radius:8px;border:1px solid #445;background:#141a33;color:#fff;box-sizing:border-box}button{background:#6c5cff;color:#fff;border:0;padding:11px 18px;border-radius:9px;cursor:pointer;margin:4px 6px 4px 0}.card{background:#121830;border:1px solid #2a335e;border-radius:14px;padding:18px;margin:16px 0}pre{white-space:pre-wrap;word-break:break-word;background:#0a0e1e;padding:12px;border-radius:9px}.verdict{font-size:28px;font-weight:800}a{color:#9db4ff}label{font-size:13px;opacity:.85}</style></head>
+<body><h1>🛡️ WarrantyWatch</h1><p>Is this repair <b>actually covered</b>? GenLayer validators fetch the manufacturer's live warranty policy, judge under the Equivalence Principle, and store the verdict on-chain.</p>
+<div class="card"><button id="connect">Connect OKX (test wallet 0x9cce…55f2)</button><span id="account">Not connected. OKX only (com.okex.wallet).</span>
+<label>Contract address</label><input id="contract" placeholder="0x…">
+<button id="deploy">1) Deploy WarrantyWatch contract</button><button id="refresh">Refresh stats + latest</button><pre id="stats">Stats not loaded yet.</pre></div>
 <div class="card"><h2>2) Check a warranty claim</h2>
-<label>Claim ID (unique)</label><input id="claim_id" value="demo-iphone-battery-1">
-<label>Product</label><input id="product" value="Apple iPhone 15">
+<label>Claim ID</label><input id="claim_id" value="demo-iphone-battery-1"><label>Product</label><input id="product" value="Apple iPhone 15">
 <label>Purchase date</label><input id="purchase_date" type="date" value="2026-06-15">
-<label>Reported issue</label><textarea id="issue" rows="3">Battery swelling and lifting the display after normal charging, no drops or liquid damage.</textarea>
-<label>Manufacturer warranty policy URL</label><input id="policy_url" value="https://www.apple.com/legal/warranty/">
-<label>Optional public proof / listing URL</label><input id="proof_url" placeholder="https://… (optional)">
-<button id="check">Submit claim to GenLayer consensus</button>
-<p id="status" role="status"></p><div class="verdict" id="verdict"></div><pre id="result"></pre></div>
-<p>Source: <a href="https://github.com/TOPvn1111/warranty-watch-genlayer">github.com/TOPvn1111/warranty-watch-genlayer</a> · GenLayer Studionet chain 61999 · RPC https://studio.genlayer.com/api</p>
+<label>Issue</label><textarea id="issue" rows="3">Battery swelling and lifting the display after normal charging, no drops or liquid damage.</textarea>
+<label>Policy URL</label><input id="policy_url" value="https://www.apple.com/legal/warranty/">
+<label>Proof URL (optional)</label><input id="proof_url" placeholder="https://…">
+<button id="check">Submit claim to GenLayer consensus</button><p id="status"></p><div class="verdict" id="verdict"></div><pre id="result"></pre></div>
+<p>Source: <a href="https://github.com/TOPvn1111/warranty-watch-genlayer">github.com/TOPvn1111/warranty-watch-genlayer</a> · Studionet 61999 · https://studio.genlayer.com/api</p>
 <script type="module">
-import { createClient } from "https://esm.sh/genlayer-js@2.2.1";
-import { studionet } from "https://esm.sh/genlayer-js@2.2.1/chains";
-const $=id=>document.getElementById(id); let account=null, wallet=null;
-const announced=[]; window.addEventListener("eip6963:announceProvider",e=>announced.push(e.detail)); window.dispatchEvent(new Event("eip6963:requestProvider"));
-async function getOKX(){
-  window.dispatchEvent(new Event("eip6963:requestProvider")); await new Promise(r=>setTimeout(r,400));
-  const d=announced.find(x=>x.info&&x.info.rdns==="com.okex.wallet")||announced.find(x=>x.info&&/okx/i.test(x.info.name||""));
-  if(d)return d.provider;
-  if(window.okxwallet)return window.okxwallet;
-  const eth=window.ethereum;
-  if(eth&&eth.providers){const p=eth.providers.find(p=>p.isOkxWallet||p.isOKExWallet); if(p)return p;}
-  if(eth&&(eth.isOkxWallet||eth.isOKExWallet))return eth;
-  throw new Error("OKX provider (com.okex.wallet) not found. Enable OKX Wallet, then reload.");
-}
+import {createClient} from "https://esm.sh/genlayer-js@2.2.1"; import {studionet} from "https://esm.sh/genlayer-js@2.2.1/chains";
+const $=id=>document.getElementById(id); let account=null,wallet=null;
+const announced=[]; addEventListener("eip6963:announceProvider",e=>announced.push(e.detail)); dispatchEvent(new Event("eip6963:requestProvider"));
+async function getOKX(){dispatchEvent(new Event("eip6963:requestProvider")); await new Promise(r=>setTimeout(r,400));
+ const d=announced.find(x=>x.info&&x.info.rdns==="com.okex.wallet"); if(d)return d.provider;
+ if(window.okxwallet)return window.okxwallet; const eth=window.ethereum;
+ if(eth&&eth.providers){const p=eth.providers.find(p=>p.isOkxWallet||p.isOKExWallet); if(p)return p;}
+ if(eth&&(eth.isOkxWallet||eth.isOKExWallet))return eth;
+ throw new Error("OKX provider (com.okex.wallet) not found");}
 const readClient=()=>createClient({chain:studionet});
 const writeClient=()=>createClient({chain:studionet,account,provider:wallet});
-const addr=()=>($("contract").value||localStorage.getItem("ww_contract")||"").trim();
-if(addr())$("contract").value=addr();
+const addr=()=>($("contract").value||localStorage.getItem("ww_contract")||"").trim(); if(addr())$("contract").value=addr();
 function show(o){$("result").textContent=typeof o==="string"?o:JSON.stringify(o,(k,v)=>typeof v==="bigint"?v.toString():v,2)}
-async function ensureWallet(){
-  wallet=await getOKX();
-  const accs=await wallet.request({method:"eth_requestAccounts"}); account=accs[0];
-  const chainId=await wallet.request({method:"eth_chainId"});
-  if(String(chainId).toLowerCase()!=="0xf22f"){
-    try{await wallet.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xF22F"}]})}
-    catch(e){throw new Error("Switch to GenLayer Studionet (chain 61999) manually in OKX, then retry. This demo never adds a network. ("+e.message+")")}
-  }
-  const ok=account.toLowerCase().startsWith("0x9cce")&&account.toLowerCase().endsWith("55f2");
-  $("account").textContent="OKX connected: "+account+(ok?" ✓ test wallet, GenLayer Studionet":" ⚠ not 0x9cce…55f2 — switch account in OKX");
-  if(!ok)throw new Error("Wrong OKX account "+account+". Select 0x9cce…55f2 in OKX, then retry.");
-  return account;
-}
+async function ensureWallet(){wallet=await getOKX();
+ const accs=await wallet.request({method:"eth_requestAccounts"}); account=accs[0];
+ let chainId=await wallet.request({method:"eth_chainId"});
+ $("account").textContent="OKX account "+account+" · chainId "+chainId+" ("+parseInt(chainId,16)+") — need 0xf22f (61999)";
+ if(String(chainId).toLowerCase()!=="0xf22f"){
+  try{await wallet.request({method:"wallet_switchEthereumChain",params:[{chainId:"0xF22F"}]});}
+  catch(e){throw new Error("OKX reports chainId "+chainId+" ("+parseInt(chainId,16)+"), account "+account+". Switch failed: "+e.message+". Select GenLayer Studionet in OKX for this site/account, then retry. Demo never adds a network.");}
+  chainId=await wallet.request({method:"eth_chainId"});
+  if(String(chainId).toLowerCase()!=="0xf22f")throw new Error("After switch OKX still reports chainId "+chainId);
+ }
+ const ok=account.toLowerCase().startsWith("0x9cce")&&account.toLowerCase().endsWith("55f2");
+ $("account").textContent="OKX connected: "+account+" ✓ chain 61999"+(ok?" ✓ test wallet":" ⚠ wrong account");
+ if(!ok)throw new Error("Wrong OKX account "+account); return account;}
 $("connect").onclick=async()=>{try{await ensureWallet()}catch(e){show("Connect failed: "+e.message)}};
-$("deploy").onclick=async()=>{try{
-  await ensureWallet(); $("status").textContent="Fetching contract source…";
-  const code=await (await fetch("https://raw.githubusercontent.com/TOPvn1111/warranty-watch-genlayer/main/warranty_watch.py")).text();
-  if(!code.includes("class WarrantyWatch"))throw new Error("Contract source did not load");
-  $("status").textContent="Waiting for OKX signature to deploy…";
-  const hash=await writeClient().deployContract({code,args:[]});
-  $("status").textContent="Deploy tx: "+hash+" — waiting ACCEPTED…";
-  const receipt=await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:90,interval:4000});
-  const found=JSON.stringify(receipt,(k,v)=>typeof v==="bigint"?v.toString():v).match(/0x[a-fA-F0-9]{40}/g)||[];
-  const deployed=(receipt.data&&receipt.data.contract_address)||found.find(a=>a.toLowerCase()!==account.toLowerCase())||"";
-  if(deployed){$("contract").value=deployed;localStorage.setItem("ww_contract",deployed)}
-  $("status").textContent="Deployed. Contract: "+(deployed||"see receipt")+" · Tx: "+hash; show(receipt); await refresh();
+$("deploy").onclick=async()=>{try{await ensureWallet(); $("status").textContent="Fetching contract source…";
+ const code=await (await fetch("https://raw.githubusercontent.com/TOPvn1111/warranty-watch-genlayer/main/warranty_watch.py")).text();
+ $("status").textContent="Waiting for OKX signature to deploy…";
+ const hash=await writeClient().deployContract({code,args:[]});
+ $("status").textContent="Deploy tx: "+hash+" — waiting ACCEPTED…";
+ const receipt=await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:90,interval:4000});
+ const found=JSON.stringify(receipt,(k,v)=>typeof v==="bigint"?v.toString():v).match(/0x[a-fA-F0-9]{40}/g)||[];
+ const deployed=(receipt.data&&receipt.data.contract_address)||found.find(a=>a.toLowerCase()!==account.toLowerCase())||"";
+ if(deployed){$("contract").value=deployed;localStorage.setItem("ww_contract",deployed)}
+ $("status").textContent="Deployed. Contract: "+deployed+" · Tx: "+hash; show(receipt); await refresh();
 }catch(e){$("status").textContent="Deploy failed: "+e.message;show(String(e.stack||e))}};
-async function refresh(){try{
-  if(!addr()){$("stats").textContent="No contract address yet — deploy step 1 or paste an address.";return}
-  const c=readClient();
-  $("stats").textContent="get_stats: "+await c.readContract({address:addr(),functionName:"get_stats",args:[]})+"\nget_latest: "+await c.readContract({address:addr(),functionName:"get_latest",args:[]});
+async function refresh(){try{if(!addr()){$("stats").textContent="No contract address yet.";return} const c=readClient();
+ $("stats").textContent="get_stats: "+await c.readContract({address:addr(),functionName:"get_stats",args:[]})+"\nget_latest: "+await c.readContract({address:addr(),functionName:"get_latest",args:[]});
 }catch(e){$("stats").textContent="Read failed: "+e.message}}
 $("refresh").onclick=refresh; refresh();
-$("check").onclick=async()=>{try{
-  if(!addr())throw new Error("Deploy first or paste a contract address");
-  await ensureWallet();
-  const args=[$("claim_id").value.trim(),$("product").value.trim(),$("purchase_date").value,$("issue").value.trim(),$("policy_url").value.trim(),$("proof_url").value.trim()];
-  $("check").disabled=true; $("status").textContent="Waiting for OKX signature…";
-  const hash=await writeClient().writeContract({address:addr(),functionName:"check_claim",args,value:0n});
-  $("status").textContent="Tx: "+hash+" — validators fetching policy + judging…";
-  await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:120,interval:5000});
-  $("status").textContent="ACCEPTED · Tx: "+hash;
-  const rec=await readClient().readContract({address:addr(),functionName:"get_claim",args:[args[0]]});
-  try{const r=JSON.parse(rec);$("verdict").textContent=r.verdict+" ("+r.confidence+"% confidence)"}catch(e){}
-  show(rec); await refresh();
-}catch(e){$("status").textContent="Claim failed: "+e.message;show(String(e.stack||e))}finally{$("check").disabled=false}};
+$("check").onclick=async()=>{try{if(!addr())throw new Error("Deploy first"); await ensureWallet();
+ const args=[$("claim_id").value.trim(),$("product").value.trim(),$("purchase_date").value,$("issue").value.trim(),$("policy_url").value.trim(),$("proof_url").value.trim()];
+ $("status").textContent="Waiting for OKX signature…";
+ const hash=await writeClient().writeContract({address:addr(),functionName:"check_claim",args,value:0n});
+ $("status").textContent="Tx: "+hash+" — validators judging…";
+ await readClient().waitForTransactionReceipt({hash,status:"ACCEPTED",retries:120,interval:5000});
+ $("status").textContent="ACCEPTED · Tx: "+hash;
+ const rec=await readClient().readContract({address:addr(),functionName:"get_claim",args:[args[0]]});
+ try{const r=JSON.parse(rec);$("verdict").textContent=r.verdict+" ("+r.confidence+"%)"}catch(e){} show(rec); await refresh();
+}catch(e){$("status").textContent="Claim failed: "+e.message;show(String(e.stack||e))}};
 </script></body></html>
